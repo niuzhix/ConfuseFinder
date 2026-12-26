@@ -15,7 +15,7 @@ namespace ConfuseFinder
 {
     public partial class App : Application
     {
-        public static IServiceProvider ServiceProvider { get; private set; }
+        public static IServiceProvider? ServiceProvider { get; private set; }
 
         public override void Initialize()
         {
@@ -26,16 +26,19 @@ namespace ConfuseFinder
         {
             var services = new ServiceCollection();
 
+            services.AddSingleton<MainWindow>();
+
             services.AddTransient<ISearchService, SearchService>();
+            services.AddSingleton<IFolderPickerService>(sp =>
+    new FolderPickerService(() => sp.GetRequiredService<MainWindow>()));
+
             services.AddTransient<MainWindowViewModel>();
 
+            ServiceProvider = services.BuildServiceProvider();
 
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
-                desktop.MainWindow = new MainWindow
-                {
-                    DataContext = ServiceProvider.GetRequiredService<MainWindowViewModel>()
-                };
+                desktop.MainWindow = ServiceProvider.GetRequiredService<MainWindow>();
             }
 
             base.OnFrameworkInitializationCompleted();

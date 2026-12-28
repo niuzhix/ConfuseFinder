@@ -1,6 +1,8 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ConfuseFinder.Abstractions;
+using ConfuseFinder.Models;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,6 +23,11 @@ namespace ConfuseFinder.ViewModels
         [ObservableProperty]
         private string? console;
 
+        [ObservableProperty]
+        private SearchResult? _selectedItem;
+
+        public ObservableCollection<SearchResult> Results { get; } = new();
+
         public MainWindowViewModel(IFolderPickerService folderPickerService, ISearchService searchService)
         {
             _folderPickerService = folderPickerService;
@@ -38,13 +45,14 @@ namespace ConfuseFinder.ViewModels
         [RelayCommand]
         private async Task Search()
         {
+            Results.Clear();
             var cts = new CancellationTokenSource();
             
             try
             {
                 await foreach (var filehit in _searchService.SearchPatternAsync(FolderPath, SearchText, cts.Token))
                 {
-                    Console += $"{filehit.FilePath}:{filehit.LineNumber}: {filehit.LineContent}\n";
+                    Results.Add(filehit);
                 }
             }
             catch

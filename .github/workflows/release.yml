@@ -103,9 +103,9 @@ jobs:
           }
 
           $sections = @()
-          if ($featItems.Count -gt 0) { $sections += "# 🚀 新增功能与优化`n" + ($featItems -join "`n") }
+          if ($featItems.Count -gt 0) { $sections += "## 🚀 新增功能与优化`n" + ($featItems -join "`n") }
           if ($fixItems.Count -gt 0) { $sections += "## 🐛 Bug 修复`n" + ($fixItems -join "`n") }
-          if ($otherItems.Count -gt 0) { $sections += "##📝 其他变更`n" + ($otherItems -join "`n") }
+          if ($otherItems.Count -gt 0) { $sections += "## 📝 其他变更`n" + ($otherItems -join "`n") }
           if ($sections.Count -eq 0) { $sections += "## 暂无详细变更记录。" }
 
           $changelog = ($sections -join "`n`n")
@@ -135,8 +135,7 @@ jobs:
             --mainExe ConfuseFinder.exe `
             --outputDir $packageDir `
             --msi `
-            --channel win `
-            --nupkg
+            --channel win
 
       - name: Compute SHA512 checksums
         id: checksums
@@ -146,15 +145,12 @@ jobs:
           $installerPath = "${{ env.PACKAGE_DIR }}\${{ env.APP_ID }}-win-Setup.exe"
           $msiPath = "${{ env.PACKAGE_DIR }}\${{ env.APP_ID }}-win.msi"
           $portablePath = "${{ env.PACKAGE_DIR }}\${{ env.APP_ID }}-win-Portable.zip"
-          $nupkgPath = "${{ env.PACKAGE_DIR }}\${{ env.APP_ID }}.$version.nupkg"
           $installerHash = (Get-FileHash -Path $installerPath -Algorithm SHA512).Hash
           $msiHash = (Get-FileHash -Path $msiPath -Algorithm SHA512).Hash
           $portableHash = (Get-FileHash -Path $portablePath -Algorithm SHA512).Hash
-          $nupkgHash = (Get-FileHash -Path $nupkgPath -Algorithm SHA512).Hash
           echo "installer_sha512=$installerHash" >> $env:GITHUB_OUTPUT
           echo "msi_sha512=$msiHash" >> $env:GITHUB_OUTPUT
           echo "portable_sha512=$portableHash" >> $env:GITHUB_OUTPUT
-          echo "nupkg_sha512=$nupkgHash" >> $env:GITHUB_OUTPUT
 
       - name: Create GitHub Release
         id: create_release
@@ -170,10 +166,9 @@ jobs:
             | 文件 | SHA512 校验和 |
             |------|--------------|
             | [${{ env.APP_ID }}-win-Setup.exe](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ env.APP_ID }}-win-Setup.exe) | ${{ steps.checksums.outputs.installer_sha512 }} |
-            | [${{ env.APP_ID }}-win.msi](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ env.APP_ID }}-win.msi) | `${{ steps.checksums.outputs.msi_sha512 }}` |
-            | [${{ env.APP_ID }}-win-Portable.zip](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ env.APP_ID }}-win-Portable.zip) | `${{ steps.checksums.outputs.portable_sha512 }}` |
-            | [${{ env.APP_ID }}.${{ steps.version.outputs.version }}.nupkg](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ env.APP_ID }}.${{ steps.version.outputs.version }}.nupkg) | `${{ steps.checksums.outputs.nupkg_sha512 }}` |
-
+            | [${{ env.APP_ID }}-win.msi](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ env.APP_ID }}-win.msi) | ${{ steps.checksums.outputs.msi_sha512 }} |
+            | [${{ env.APP_ID }}-win-Portable.zip](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ env.APP_ID }}-win-Portable.zip) | ${{ steps.checksums.outputs.portable_sha512 }} |
+            
             > [!Important]
             > 下载时请注意核对文件 SHA512 是否正确。
 
@@ -181,6 +176,8 @@ jobs:
             ${{ env.PACKAGE_DIR }}/${{ env.APP_ID }}-win-Setup.exe
             ${{ env.PACKAGE_DIR }}/${{ env.APP_ID }}-win.msi
             ${{ env.PACKAGE_DIR }}/${{ env.APP_ID }}-win-Portable.zip
-            ${{ env.PACKAGE_DIR }}/${{ env.APP_ID }}.${{ steps.version.outputs.version }}.nupkg
+            ${{ env.PACKAGE_DIR }}/${{ env.APP_ID }}-${{ steps.version.outputs.version }}-full.nupkg
+            ${{ env.PACKAGE_DIR }}/${{ env.APP_ID }}-${{ steps.version.outputs.version }}-delta.nupkg
+            ${{ env.PACKAGE_DIR }}/releases.win.json
           draft: false
           prerelease: ${{ contains(github.ref_name, '-') || github.event.inputs.prerelease == 'true' }}

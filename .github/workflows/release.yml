@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version'
+        description: 'Release version (e.g. 2.1.0.1)'
         required: true
-        default: '1.0.0'
+        default: '1.0.0.0'
       version_name:
-        description: 'Release version name'
+        description: 'Release version name (e.g. 2.1 - LiliyaOlenyeva)'
         required: false
         default: ''
       prerelease:
@@ -23,10 +23,13 @@ env:
   PROJECT_PATH: 'ConfuseFinder/ConfuseFinder.csproj'
   PUBLISH_DIR: './publish'
   PACKAGE_DIR: './package'
+  APP_ID: 'ConfuseFinder'
 
 jobs:
   build:
     runs-on: windows-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout code
@@ -41,6 +44,15 @@ jobs:
 
       - name: Publish project
         run: dotnet publish ${{ env.PROJECT_PATH }} -c Release -o ${{ env.PUBLISH_DIR }} -r win-x64 --self-contained true
+
+      - name: Verify publish output
+        shell: pwsh
+        run: |
+          $exePath = Join-Path ${{ env.PUBLISH_DIR }} 'ConfuseFinder.exe'
+          if (-not (Test-Path $exePath)) {
+            Write-Error "ConfuseFinder.exe not found at $exePath"
+            exit 1
+          }
 
       - name: Set release version
         id: version
@@ -61,123 +73,78 @@ jobs:
         shell: pwsh
         run: |
           $previousTag = git describe --tags --abbrev=0 --match 'v*' ${{ github.ref_name }}^ 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            $previousTag = ''
-          }
+          if ($LASTEXITCODE -ne 0) { $previousTag = '' }
           if ($previousTag) {
             $raw = git log $previousTag..${{ github.ref_name }} --pretty=format:'%s%n---%b%n---' --reverse
           } else {
             $raw = git log ${{ github.ref_name }} --pretty=format:'%s%n---%b%n---' --reverse
           }
-          $featItems = @()
-          $fixItems = @()
-          $otherItems = @()
-          $block = @()
+          $featItems = @(); $fixItems = @(); $otherItems = @(); $block = @()
           foreach ($line in $raw) {
             if ($line -eq '---') {
               if ($block.Count -gt 0) {
                 $subject = $block[0]
-                $body = $block[1..($block.Count-1)] -join "`n"
                 $entry = "- $subject"
-                if ($body) { $entry += "<br>  $($body -replace "`n", "<br>  ")" }
-                if ($subject -match '^(feat|feature)(\([^)]+\))?: ') {
-                  $featItems += $entry
-                } elseif ($subject -match '^(fix|bugfix)(\([^)]+\))?: ') {
-                  $fixItems += $entry
-                } else {
-                  $otherItems += $entry
-                }
+                if ($subject -match '^(feat|feature)(\([^)]+\))?: ') { $featItems += $entry }
+                elseif ($subject -match '^(fix|bugfix)(\([^)]+\))?: ') { $fixItems += $entry }
+                else { $otherItems += $entry }
                 $block = @()
               }
             } else {
               $block += $line
             }
           }
-          # handle last block if no trailing separator
           if ($block.Count -gt 0) {
             $subject = $block[0]
             $entry = "- $subject"
-            if ($subject -match '^(feat|feature)(\([^)]+\))?: ') {
-              $featItems += $entry
-            } elseif ($subject -match '^(fix|bugfix)(\([^)]+\))?: ') {
-              $fixItems += $entry
-            } else {
-              $otherItems += $entry
-            }
+            if ($subject -match '^(feat|feature)(\([^)]+\))?: ') { $featItems += $entry }
+            elseif ($subject -match '^(fix|bugfix)(\([^)]+\))?: ') { $fixItems += $entry }
+            else { $otherItems += $entry }
           }
 
           $sections = @()
-          if ($featItems.Count -gt 0) {
-            $sections += "🚀 新增功能与优化`n" + ($featItems -join "`n")
-          }
-          if ($fixItems.Count -gt 0) {
-            $sections += "🐛 Bug 修复`n" + ($fixItems -join "`n")
-          }
-          if ($otherItems.Count -gt 0) {
-            $sections += "📝 其他变更`n" + ($otherItems -join "`n")
-          }
-          if ($sections.Count -eq 0) {
-            $sections += "- 暂无详细变更记录。"
-          }
+          if ($featItems.Count -gt 0) { $sections += "# 🚀 新增功能与优化`n" + ($featItems -join "`n") }
+          if ($fixItems.Count -gt 0) { $sections += "## 🐛 Bug 修复`n" + ($fixItems -join "`n") }
+          if ($otherItems.Count -gt 0) { $sections += "##📝 其他变更`n" + ($otherItems -join "`n") }
+          if ($sections.Count -eq 0) { $sections += "## 暂无详细变更记录。" }
 
           $changelog = ($sections -join "`n`n")
-          echo "changelog=$changelog" >> $env:GITHUB_OUTPUT
+          $delimiter = "EOF_$([guid]::NewGuid().ToString('N'))"
+          $content = "changelog<<$delimiter`n$changelog`n$delimiter`n"
+          echo "$content" >> $env:GITHUB_OUTPUT
 
-      - name: Create VeloPack config
+      - name: Install Velopack CLI
+        run: dotnet tool install --global vpk
+
+      - name: Package installer, MSI and portable with Velopack
         shell: pwsh
         run: |
           $version = "${{ steps.version.outputs.version }}"
-          $config = @{
-            id = 'niuzhix.ConfuseFinder'
-            name = 'ConfuseFinder'
-            version = $version
-            description = 'ConfuseFinder'
-            author = 'niuzhix'
-            publisher = 'niuzhix'
-            homepage = 'https://github.com/niuzhix/ConfuseFinder'
-            license = 'AGPL3.0'
-            repository = 'https://github.com/niuzhix/ConfuseFinder.git'
-            icon = 'ConfuseFinder/Assets/avalonia-logo.ico'
-            files = @(
-              @{ source = '${{ env.PUBLISH_DIR }}\**'; destination = 'app' }
-            )
-            installer = @{
-              name = 'ConfuseFinder-Setup-$version.exe'
-              publisher = 'niuzhix.ConfuseFinder'
-              upgradeCode = '00000000-0000-0000-0000-000000000000'
-            }
-            msi = @{
-              name = 'ConfuseFinder-$version.msi'
-              publisher = 'niuzhix.ConfuseFinder'
-              upgradeCode = '00000000-0000-0000-0000-000000000000'
-            }
-            portable = @{
-              name = 'ConfuseFinder-Portable-$version.zip'
-            }
+          $publishDir = "${{ env.PUBLISH_DIR }}"
+          $packageDir = "${{ env.PACKAGE_DIR }}"
+          New-Item -ItemType Directory -Force -Path $packageDir | Out-Null
+          $exePath = Join-Path $publishDir 'ConfuseFinder.exe'
+          if (-not (Test-Path $exePath)) {
+            Write-Error "ConfuseFinder.exe not found at $exePath"
+            exit 1
           }
-          $config | ConvertTo-Json -Depth 10 | Out-File -Encoding UTF8 'velopack.json'
-
-      - name: Install VeloPack
-        run: dotnet tool install --global VeloPack
-
-      - name: Package installer, MSI and portable with VeloPack
-        shell: pwsh
-        run: |
-          $version = "${{ steps.version.outputs.version }}"
-          velopack pack --config velopack.json --output ${{ env.PACKAGE_DIR }}
-          # If VeloPack did not emit a portable zip, create one from the publish output
-          if (-not (Test-Path "${{ env.PACKAGE_DIR }}\ConfuseFinder-Portable-$version.zip")) {
-            Compress-Archive -Path "${{ env.PUBLISH_DIR }}\*" -DestinationPath "${{ env.PACKAGE_DIR }}\ConfuseFinder-Portable-$version.zip"
-          }
+          vpk pack `
+            --packId ${{ env.APP_ID }} `
+            --packVersion $version `
+            --packDir $publishDir `
+            --mainExe ConfuseFinder.exe `
+            --outputDir $packageDir `
+            --msi `
+            --channel win
 
       - name: Compute SHA512 checksums
         id: checksums
         shell: pwsh
         run: |
           $version = "${{ steps.version.outputs.version }}"
-          $installerPath = "${{ env.PACKAGE_DIR }}\ConfuseFinder-Setup-$version.exe"
-          $msiPath = "${{ env.PACKAGE_DIR }}\ConfuseFinder-$version.msi"
-          $portablePath = "${{ env.PACKAGE_DIR }}\ConfuseFinder-Portable-$version.zip"
+          $installerPath = "${{ env.PACKAGE_DIR }}\${{ env.APP_ID }}-win-Setup.exe"
+          $msiPath = "${{ env.PACKAGE_DIR }}\${{ env.APP_ID }}-win.msi"
+          $portablePath = "${{ env.PACKAGE_DIR }}\${{ env.APP_ID }}-win-Portable.zip"
           $installerHash = (Get-FileHash -Path $installerPath -Algorithm SHA512).Hash
           $msiHash = (Get-FileHash -Path $msiPath -Algorithm SHA512).Hash
           $portableHash = (Get-FileHash -Path $portablePath -Algorithm SHA512).Hash
@@ -192,22 +159,22 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: ${{ steps.version.outputs.version_name && format('{0} {1}', steps.version.outputs.version_name, steps.version.outputs.version) || github.ref_name }}
           body: |
-            ## ConfuseFinder ${{ steps.version.outputs.version_name }} ${{ steps.version.outputs.version }}
-
             ${{ steps.changelog.outputs.changelog }}
 
-            校验和与下载链接
+            ## 📥 校验和与下载链接
 
-            | 文件 | SHA512 校验和 | 下载链接 |
-            |------|--------------|----------|
-            | ConfuseFinder-Setup-${{ steps.version.outputs.version }}.exe | `${{ steps.checksums.outputs.installer_sha512 }}` | [下载](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/ConfuseFinder-Setup-${{ steps.version.outputs.version }}.exe) |
-            | ConfuseFinder-${{ steps.version.outputs.version }}.msi | `${{ steps.checksums.outputs.msi_sha512 }}` | [下载](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/ConfuseFinder-${{ steps.version.outputs.version }}.msi) |
-            | ConfuseFinder-Portable-${{ steps.version.outputs.version }}.zip | `${{ steps.checksums.outputs.portable_sha512 }}` | [下载](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/ConfuseFinder-Portable-${{ steps.version.outputs.version }}.zip) |
+            | 文件 | SHA512 校验和 |
+            |------|--------------|
+            | [${{ env.APP_ID }}-win-Setup.exe](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ env.APP_ID }}-win-Setup.exe) | ${{ steps.checksums.outputs.installer_sha512 }} |
+            | [${{ env.APP_ID }}-win.msi](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ env.APP_ID }}-win.msi) | `${{ steps.checksums.outputs.msi_sha512 }}` |
+            | [${{ env.APP_ID }}-win-Portable.zip](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ env.APP_ID }}-win-Portable.zip) | `${{ steps.checksums.outputs.portable_sha512 }}` |
 
-            > [!WARNING]
+            > [!Important]
             > 下载时请注意核对文件 SHA512 是否正确。
-            
+
           files: |
-            ${{ env.PACKAGE_DIR }}/*
+            ${{ env.PACKAGE_DIR }}/${{ env.APP_ID }}-win-Setup.exe
+            ${{ env.PACKAGE_DIR }}/${{ env.APP_ID }}-win.msi
+            ${{ env.PACKAGE_DIR }}/${{ env.APP_ID }}-win-Portable.zip
           draft: false
           prerelease: ${{ contains(github.ref_name, '-') || github.event.inputs.prerelease == 'true' }}

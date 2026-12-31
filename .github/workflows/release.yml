@@ -135,7 +135,8 @@ jobs:
             --mainExe ConfuseFinder.exe `
             --outputDir $packageDir `
             --msi `
-            --channel win
+            --channel win `
+            --nupkg
 
       - name: Compute SHA512 checksums
         id: checksums
@@ -145,12 +146,15 @@ jobs:
           $installerPath = "${{ env.PACKAGE_DIR }}\${{ env.APP_ID }}-win-Setup.exe"
           $msiPath = "${{ env.PACKAGE_DIR }}\${{ env.APP_ID }}-win.msi"
           $portablePath = "${{ env.PACKAGE_DIR }}\${{ env.APP_ID }}-win-Portable.zip"
+          $nupkgPath = "${{ env.PACKAGE_DIR }}\${{ env.APP_ID }}.$version.nupkg"
           $installerHash = (Get-FileHash -Path $installerPath -Algorithm SHA512).Hash
           $msiHash = (Get-FileHash -Path $msiPath -Algorithm SHA512).Hash
           $portableHash = (Get-FileHash -Path $portablePath -Algorithm SHA512).Hash
+          $nupkgHash = (Get-FileHash -Path $nupkgPath -Algorithm SHA512).Hash
           echo "installer_sha512=$installerHash" >> $env:GITHUB_OUTPUT
           echo "msi_sha512=$msiHash" >> $env:GITHUB_OUTPUT
           echo "portable_sha512=$portableHash" >> $env:GITHUB_OUTPUT
+          echo "nupkg_sha512=$nupkgHash" >> $env:GITHUB_OUTPUT
 
       - name: Create GitHub Release
         id: create_release
@@ -168,6 +172,7 @@ jobs:
             | [${{ env.APP_ID }}-win-Setup.exe](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ env.APP_ID }}-win-Setup.exe) | ${{ steps.checksums.outputs.installer_sha512 }} |
             | [${{ env.APP_ID }}-win.msi](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ env.APP_ID }}-win.msi) | `${{ steps.checksums.outputs.msi_sha512 }}` |
             | [${{ env.APP_ID }}-win-Portable.zip](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ env.APP_ID }}-win-Portable.zip) | `${{ steps.checksums.outputs.portable_sha512 }}` |
+            | [${{ env.APP_ID }}.${{ steps.version.outputs.version }}.nupkg](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ env.APP_ID }}.${{ steps.version.outputs.version }}.nupkg) | `${{ steps.checksums.outputs.nupkg_sha512 }}` |
 
             > [!Important]
             > 下载时请注意核对文件 SHA512 是否正确。
@@ -176,5 +181,6 @@ jobs:
             ${{ env.PACKAGE_DIR }}/${{ env.APP_ID }}-win-Setup.exe
             ${{ env.PACKAGE_DIR }}/${{ env.APP_ID }}-win.msi
             ${{ env.PACKAGE_DIR }}/${{ env.APP_ID }}-win-Portable.zip
+            ${{ env.PACKAGE_DIR }}/${{ env.APP_ID }}.${{ steps.version.outputs.version }}.nupkg
           draft: false
           prerelease: ${{ contains(github.ref_name, '-') || github.event.inputs.prerelease == 'true' }}

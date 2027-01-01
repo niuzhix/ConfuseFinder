@@ -43,10 +43,10 @@
             <Border Grid.Column="1" Margin="16"
                     DataContext="{Binding SelectedItem}"
                     IsVisible="{Binding $parent.((vm:MainWindowViewModel)DataContext).SelectedItem, Converter={x:Static ObjectConverters.IsNotNull}}">
-                <StackPanel Spacing="8">
-                    <TextBlock Text="{Binding FilePath}" FontWeight="Bold" />
-                    <husk:CodeViewer Language="cpp" Code="{Binding Content}"/>
-                </StackPanel>
+                <Grid RowDefinitions="Auto,*">
+                    <TextBlock Grid.Row="0" Text="{Binding FilePath}" FontWeight="Bold" />
+                    <husk:CodeViewer Grid.Row="1" Language="cpp" Code="{Binding Content}"/>
+                </Grid>
             </Border>
 
         </Grid>

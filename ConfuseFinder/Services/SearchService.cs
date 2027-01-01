@@ -32,7 +32,6 @@ public sealed class SearchService : ISearchService
             SingleWriter = false
         });
 
-        // 异步搜索
         var producer = Task.Run(async () =>
         {
             try
@@ -57,14 +56,15 @@ public sealed class SearchService : ISearchService
                         {
                             byte[] buf = await File.ReadAllBytesAsync(file, token)
                                                    .ConfigureAwait(false);
-                            var hits = ScanMatches(file, buf, patternBytes, token);
 
-                            // 异步写
-                            foreach (var hit in hits)
-                            {
-                                await channel.Writer.WriteAsync(hit, token)
-                                             .ConfigureAwait(false);
-                            }
+                            if (!HasMatch(buf, patternBytes, token))
+                                return;
+
+                            string content = Encoding.UTF8.GetString(buf);
+
+                            await channel.Writer.WriteAsync(
+                                new SearchResult(file, content), token)
+                                .ConfigureAwait(false);
                         }
                         catch (OperationCanceledException) { throw; }
                         catch { /* 跳过被占用/无权限文件 */ }
@@ -88,40 +88,10 @@ public sealed class SearchService : ISearchService
     }
 
     // 同步搜索
-    private static List<SearchResult> ScanMatches(
-        string file, byte[] buf, byte[] pattern, CancellationToken ct)
+    private static bool HasMatch(byte[] buf, byte[] pattern, CancellationToken ct)
     {
-        var hits = new List<SearchResult>();
+        ct.ThrowIfCancellationRequested();
         ReadOnlySpan<byte> span = buf;
-        int lineStart = 0;
-        int lineNumber = 0;
-
-        while (lineStart < span.Length)
-        {
-            ct.ThrowIfCancellationRequested();
-
-            int relEnd = span[lineStart..].IndexOf((byte)'\n');
-            ReadOnlySpan<byte> line = relEnd < 0
-                ? span[lineStart..]
-                : span.Slice(lineStart, relEnd);
-
-            lineNumber++;
-
-            // SIMD 查找
-            if (line.IndexOf(pattern) >= 0)
-            {
-                ReadOnlySpan<byte> trimmed = line;
-                if (!trimmed.IsEmpty && trimmed[^1] == (byte)'\r')
-                    trimmed = trimmed[..^1];
-
-                hits.Add(new SearchResult(
-                    file, lineNumber, Encoding.UTF8.GetString(trimmed).Trim()));
-            }
-
-            if (relEnd < 0) break;
-            lineStart += relEnd + 1;
-        }
-
-        return hits;
+        return span.IndexOf(pattern) >= 0;
     }
 }

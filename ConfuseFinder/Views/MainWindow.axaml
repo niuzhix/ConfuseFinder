@@ -45,7 +45,7 @@
                     IsVisible="{Binding $parent.((vm:MainWindowViewModel)DataContext).SelectedItem, Converter={x:Static ObjectConverters.IsNotNull}}">
                 <StackPanel Spacing="8">
                     <TextBlock Text="{Binding FilePath}" FontWeight="Bold" />
-                    <husk:CodeViewer Language="cpp" Code="{Binding LineContent}"/>
+                    <husk:CodeViewer Language="cpp" Code="{Binding Content}"/>
                 </StackPanel>
             </Border>
 

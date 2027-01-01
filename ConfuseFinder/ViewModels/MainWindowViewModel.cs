@@ -26,6 +26,8 @@ namespace ConfuseFinder.ViewModels
         [ObservableProperty]
         private SearchResult? _selectedItem;
 
+        private CancellationTokenSource cancellationToken;
+
         public ObservableCollection<SearchResult> Results { get; } = new();
 
         public MainWindowViewModel(IFolderPickerService folderPickerService, ISearchService searchService)
@@ -46,11 +48,11 @@ namespace ConfuseFinder.ViewModels
         private async Task Search()
         {
             Results.Clear();
-            var cts = new CancellationTokenSource();
+            cancellationToken = new CancellationTokenSource();
             
             try
             {
-                await foreach (var filehit in _searchService.SearchPatternAsync(FolderPath, SearchText, cts.Token))
+                await foreach (var filehit in _searchService.SearchPatternAsync(FolderPath, SearchText, cancellationToken.Token))
                 {
                     Results.Add(filehit);
                 }
@@ -59,6 +61,12 @@ namespace ConfuseFinder.ViewModels
             {
                 Console += "error";
             }
+        }
+
+        [RelayCommand]
+        private async Task Cancel()
+        {
+            cancellationToken.Cancel();
         }
     }
 }

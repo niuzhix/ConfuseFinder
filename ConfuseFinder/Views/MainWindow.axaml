@@ -29,7 +29,8 @@
             </Grid>
         </StackPanel>
         <Separator Grid.Row="1"/>
-        <Grid Margin="16" Grid.Row="2" ColumnDefinitions="250,*">
+        <husk:IconLabel Grid.Row="2" Icon="Info" Text="暂无结果" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="Gray" FontSize="20" IsVisible="{Binding !Results.Count}"/>
+        <Grid Margin="16" Grid.Row="2" ColumnDefinitions="250,*" IsVisible="{Binding Results.Count}">
             <ListBox Grid.Column="0"
                      ItemsSource="{Binding Results}"
                      SelectedItem="{Binding SelectedItem}">
@@ -42,12 +43,14 @@
             
             <Border Grid.Column="1" Margin="16"
                     DataContext="{Binding SelectedItem}"
-                    IsVisible="{Binding $parent.((vm:MainWindowViewModel)DataContext).SelectedItem, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    IsVisible="{Binding $parent.((vm:MainWindowViewModel)DataContext).SelectedItem.Content.Length}">
                 <Grid RowDefinitions="Auto,*">
                     <TextBlock Grid.Row="0" Text="{Binding FilePath}" FontWeight="Bold" />
                     <husk:CodeViewer Grid.Row="1" Language="cpp" Code="{Binding Content}"/>
                 </Grid>
             </Border>
+
+            <husk:IconLabel Grid.Column="1" Icon="Info" Text="选择一项以查看" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="Gray" FontSize="20" IsVisible="{Binding !$parent.((vm:MainWindowViewModel)DataContext).SelectedItem.Content.Length}"/>
 
         </Grid>
     </Grid>

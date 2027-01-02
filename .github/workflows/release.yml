@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 2.1.0.1)'
+        description: 'Release version in SemVer (e.g. 1.0.0 or 1.0.0-beta.1)'
         required: true
-        default: '1.0.0.0'
+        default: '1.0.0'
       version_name:
         description: 'Release version name (e.g. 2.1 - LiliyaOlenyeva)'
         required: false
@@ -59,7 +59,7 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
-          if ($tag -match '^v?(\d+\.\d+\.\d+(?:\.\d+)?)') {
+          if ($tag -match '^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)') {
             $version = $matches[1]
           } else {
             $version = "${{ github.event.inputs.version }}"
@@ -68,53 +68,17 @@ jobs:
           echo "version=$version" >> $env:GITHUB_OUTPUT
           echo "version_name=$versionName" >> $env:GITHUB_OUTPUT
 
-      - name: Generate changelog classified by feat/fix
+      - name: Generate changelog
         id: changelog
-        shell: pwsh
-        run: |
-          $previousTag = git describe --tags --abbrev=0 --match 'v*' ${{ github.ref_name }}^ 2>$null
-          if ($LASTEXITCODE -ne 0) { $previousTag = '' }
-          if ($previousTag) {
-            $raw = git log $previousTag..${{ github.ref_name }} --pretty=format:'%s%n---%b%n---' --reverse
-          } else {
-            $raw = git log ${{ github.ref_name }} --pretty=format:'%s%n---%b%n---' --reverse
-          }
-          $featItems = @(); $fixItems = @(); $otherItems = @(); $block = @()
-          foreach ($line in $raw) {
-            if ($line -eq '---') {
-              if ($block.Count -gt 0) {
-                $subject = $block[0]
-                $entry = "- $subject"
-                if ($subject -match '^(feat|feature)(\([^)]+\))?: ') { $featItems += $entry }
-                elseif ($subject -match '^(fix|bugfix)(\([^)]+\))?: ') { $fixItems += $entry }
-                else { $otherItems += $entry }
-                $block = @()
-              }
-            } else {
-              $block += $line
-            }
-          }
-          if ($block.Count -gt 0) {
-            $subject = $block[0]
-            $entry = "- $subject"
-            if ($subject -match '^(feat|feature)(\([^)]+\))?: ') { $featItems += $entry }
-            elseif ($subject -match '^(fix|bugfix)(\([^)]+\))?: ') { $fixItems += $entry }
-            else { $otherItems += $entry }
-          }
-
-          $sections = @()
-          if ($featItems.Count -gt 0) { $sections += "## 🚀 新增功能与优化`n" + ($featItems -join "`n") }
-          if ($fixItems.Count -gt 0) { $sections += "## 🐛 Bug 修复`n" + ($fixItems -join "`n") }
-          if ($otherItems.Count -gt 0) { $sections += "## 📝 其他变更`n" + ($otherItems -join "`n") }
-          if ($sections.Count -eq 0) { $sections += "## 暂无详细变更记录。" }
-
-          $changelog = ($sections -join "`n`n")
-          $delimiter = "EOF_$([guid]::NewGuid().ToString('N'))"
-          $content = "changelog<<$delimiter`n$changelog`n$delimiter`n"
-          echo "$content" >> $env:GITHUB_OUTPUT
+        uses: orhun/git-cliff-action@v4
+        with:
+          config: cliff.toml
+          args: ${{ github.event_name == 'workflow_dispatch' && '--verbose --unreleased' || '--verbose --latest' }}
+        env:
+          OUTPUT: CHANGELOG.md
 
       - name: Install Velopack CLI
-        run: dotnet tool install --global vpk
+        run: dotnet tool install --global vpk --version 1.2.161
 
       - name: Download previous releases for delta generation
         shell: pwsh
@@ -147,7 +111,8 @@ jobs:
             --mainExe ConfuseFinder.exe `
             --outputDir $packageDir `
             --msi `
-            --channel win
+            --channel win `
+            --releaseNotes CHANGELOG.md
 
       - name: Compute SHA512 checksums
         id: checksums
@@ -168,20 +133,20 @@ jobs:
         id: create_release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: ${{ steps.version.outputs.version_name && format('{0} {1}', steps.version.outputs.version_name, steps.version.outputs.version) || github.ref_name }}
+          tag_name: v${{ steps.version.outputs.version }}
+          name: ${{ steps.version.outputs.version_name && format('{0} {1}', steps.version.outputs.version_name, steps.version.outputs.version) || format('v{0}', steps.version.outputs.version) }}
           body: |
-            ${{ steps.changelog.outputs.changelog }}
+            ${{ steps.changelog.outputs.content }}
 
             ## 📥 校验和与下载链接
 
             | 文件 | SHA512 校验和 |
             |------|--------------|
-            | [${{ env.APP_ID }}-win-Setup.exe](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ env.APP_ID }}-win-Setup.exe) | ${{ steps.checksums.outputs.installer_sha512 }} |
-            | [${{ env.APP_ID }}-win.msi](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ env.APP_ID }}-win.msi) | ${{ steps.checksums.outputs.msi_sha512 }} |
-            | [${{ env.APP_ID }}-win-Portable.zip](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ env.APP_ID }}-win-Portable.zip) | ${{ steps.checksums.outputs.portable_sha512 }} |
+            | [${{ env.APP_ID }}-win-Setup.exe](https://github.com/${{ github.repository }}/releases/download/v${{ steps.version.outputs.version }}/${{ env.APP_ID }}-win-Setup.exe) | ${{ steps.checksums.outputs.installer_sha512 }} |
+            | [${{ env.APP_ID }}-win.msi](https://github.com/${{ github.repository }}/releases/download/v${{ steps.version.outputs.version }}/${{ env.APP_ID }}-win.msi) | ${{ steps.checksums.outputs.msi_sha512 }} |
+            | [${{ env.APP_ID }}-win-Portable.zip](https://github.com/${{ github.repository }}/releases/download/v${{ steps.version.outputs.version }}/${{ env.APP_ID }}-win-Portable.zip) | ${{ steps.checksums.outputs.portable_sha512 }} |
             
-            > [!Important]
+            s       > [!Important]
             > 下载时请注意核对文件 SHA512 是否正确。
 
           files: |
@@ -192,4 +157,4 @@ jobs:
             ${{ env.PACKAGE_DIR }}/${{ env.APP_ID }}-${{ steps.version.outputs.version }}-delta.nupkg
             ${{ env.PACKAGE_DIR }}/releases.win.json
           draft: false
-          prerelease: ${{ contains(github.ref_name, '-') || github.event.inputs.prerelease == 'true' }}
+          prerelease: ${{ contains(steps.version.outputs.version, '-') || github.event.inputs.prerelease == 'true' }}

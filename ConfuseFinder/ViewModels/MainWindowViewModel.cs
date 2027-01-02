@@ -21,7 +21,7 @@ namespace ConfuseFinder.ViewModels
         private string? _searchText;
 
         [ObservableProperty]
-        private string? console;
+        private bool sensitive = true;
 
         [ObservableProperty]
         private SearchResult? _selectedItem;
@@ -52,14 +52,14 @@ namespace ConfuseFinder.ViewModels
             
             try
             {
-                await foreach (var filehit in _searchService.SearchPatternAsync(FolderPath, SearchText, cancellationToken.Token))
+                var pattern = new SearchPattern(FolderPath, SearchText, Sensitive);
+                await foreach (var filehit in _searchService.SearchPatternAsync(pattern, cancellationToken.Token))
                 {
                     Results.Add(filehit);
                 }
             }
             catch
             {
-                Console += "error";
             }
         }
 

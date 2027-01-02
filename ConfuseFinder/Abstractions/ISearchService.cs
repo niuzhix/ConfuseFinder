@@ -7,5 +7,5 @@ namespace ConfuseFinder.Abstractions;
 
 public interface ISearchService
 {
-    IAsyncEnumerable<SearchResult> SearchPatternAsync(string root, string pattern,  CancellationToken ct = default);
+    IAsyncEnumerable<SearchResult> SearchPatternAsync(SearchPattern pattern, CancellationToken ct = default);
 }

@@ -17,14 +17,13 @@ public sealed class SearchService : ISearchService
     private const int MaxParallel = 4;   // 限制进程数
 
     public async IAsyncEnumerable<SearchResult> SearchPatternAsync(
-        string root,
-        string pattern,
+        SearchPattern pattern,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(pattern))
+        if (string.IsNullOrWhiteSpace(pattern.Root) || string.IsNullOrWhiteSpace(pattern.Pattern))
             yield break;
 
-        byte[] patternBytes = Encoding.UTF8.GetBytes(pattern);
+        byte[] patternBytes = Encoding.UTF8.GetBytes(pattern.Sensitive ? pattern.Pattern : pattern.Pattern.ToLower());
 
         var channel = Channel.CreateUnbounded<SearchResult>(new UnboundedChannelOptions
         {
@@ -42,7 +41,7 @@ public sealed class SearchService : ISearchService
                     IgnoreInaccessible = true
                 };
 
-                var files = Directory.EnumerateFiles(root, FilePattern, options);
+                var files = Directory.EnumerateFiles(pattern.Root, FilePattern, options);
 
                 await Parallel.ForEachAsync(files,
                     new ParallelOptions
@@ -56,8 +55,14 @@ public sealed class SearchService : ISearchService
                         {
                             byte[] buf = await File.ReadAllBytesAsync(file, token)
                                                    .ConfigureAwait(false);
+                            byte[] lower = (byte[])buf.Clone();
 
-                            if (!HasMatch(buf, patternBytes, token))
+                            if (!pattern.Sensitive)
+                            {
+                                ToLowerAscii(lower);
+                            }
+
+                            if (!HasMatch(lower, patternBytes, token))
                                 return;
 
                             string content = Encoding.UTF8.GetString(buf);
@@ -93,5 +98,15 @@ public sealed class SearchService : ISearchService
         ct.ThrowIfCancellationRequested();
         ReadOnlySpan<byte> span = buf;
         return span.IndexOf(pattern) >= 0;
+    }
+
+    private static void ToLowerAscii(byte[] buf)
+    {
+        for (int i = 0; i < buf.Length; i++)
+        {
+            byte b = buf[i];
+            if (b >= (byte)'A' && b <= (byte)'Z')
+                buf[i] = (byte)(b + 32);
+        }
     }
 }

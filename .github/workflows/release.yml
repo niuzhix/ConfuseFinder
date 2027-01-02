@@ -116,6 +116,18 @@ jobs:
       - name: Install Velopack CLI
         run: dotnet tool install --global vpk
 
+      - name: Download previous releases for delta generation
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $packageDir = "${{ env.PACKAGE_DIR }}"
+          New-Item -ItemType Directory -Force -Path $packageDir | Out-Null
+          vpk download github `
+            --repoUrl https://github.com/${{ github.repository }} `
+            --outputDir $packageDir `
+            --channel win
+
       - name: Package installer, MSI and portable with Velopack
         shell: pwsh
         run: |
